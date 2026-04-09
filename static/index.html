@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>质量治理多 Agent｜可输入自动处理</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="bg" aria-hidden="true"></div>
+
+    <header class="header">
+      <div class="header__title">质量治理 Agent（识别｜归因｜修复｜评估）</div>
+      <div class="header__sub">上传你的 Excel/CSV：后端自动运行算法并回传结果</div>
+    </header>
+
+    <main class="layout">
+      <aside class="left">
+        <section class="card">
+          <div class="card__title">Agent 工作流（可互动）</div>
+          <div class="card__body">
+            <div class="steps">
+              <button class="stepBtn stepBtn--active" data-step="identify">1. 识别（Identify）</button>
+              <button class="stepBtn" data-step="attribute">2. 归因（Attribute）</button>
+              <button class="stepBtn" data-step="repair">3. 修复（Repair）</button>
+              <button class="stepBtn" data-step="evaluate">4. 评估（Evaluate）</button>
+            </div>
+
+            <div class="stepContent" id="step-identify">
+              <div class="stepContent__h">输入 → 输出</div>
+              <div class="stepContent__p">输入：时序序列（time, value）与辅助指标（network/storage）。</div>
+              <div class="stepContent__p">输出：<span class="pill">anomaly_type</span>（尖峰/漂移/缺失）与可定位的异常点集合；时间一致性通过预处理排序修正（不单独输出为类型=4）。</div>
+
+              <div class="divider"></div>
+              <div class="algoBlock">
+                <div class="algoBlock__h">尖峰检测（Spike）</div>
+                <div class="algoBlock__p">
+                  采用稳健离群分数（Robust Z-score，基于中位数与 MAD）：
+                  <div class="code">z(t) = (x(t) - Med(x)) / (1.4826 * MAD + eps)</div>
+                  当 |z(t)| &gt; 阈值（SPIKE_Z）判为尖峰。
+                </div>
+              </div>
+
+              <div class="algoBlock">
+                <div class="algoBlock__h">漂移检测（Drift）</div>
+                <div class="algoBlock__p">
+                  使用滚动均值估计局部水平，并与基线水平（前 20%）偏差比较；当偏差超过阈值（DRIFT_Z）判为漂移。
+                </div>
+              </div>
+
+              <div class="algoBlock">
+                <div class="algoBlock__h">缺失检测（Missing）</div>
+                <div class="algoBlock__p">
+                  直接定位 NaN/空值并标记缺失点，同时合并相邻缺失得到缺失区间，为插值修复提供边界。
+                </div>
+              </div>
+
+              <div class="algoBlock">
+                <div class="algoBlock__h">时间异常（Temporal）</div>
+                <div class="algoBlock__p">
+                  先保证时间戳排序与一致性（乱序先排序），再进行后续异常检测；避免时间轴错误导致误判。
+                </div>
+              </div>
+            </div>
+
+            <div class="stepContent isHidden" id="step-attribute">
+              <div class="stepContent__h">根因追踪（跨层级）</div>
+              <div class="stepContent__p">目标：把异常粗粒度归因到传感器层 / 网络层 / 存储层，并输出 <span class="pill">anomaly_layer</span>。</div>
+
+              <div class="divider"></div>
+              <div class="algoBlock">
+                <div class="algoBlock__h">归因规则（规则化 + 可解释证据）</div>
+                <div class="algoBlock__p">
+                  <div class="ruleRow"><span class="badge badge--sensor">0</span> 传感器层：主序列异常形态显著，但网络/存储共现证据较弱。</div>
+                  <div class="ruleRow"><span class="badge badge--net">1</span> 网络层：异常时网络延迟/带宽等指标也出现显著异常，与缺失/断续形态共现。</div>
+                  <div class="ruleRow"><span class="badge badge--storage">2</span> 存储层：存储类指标（IO/存储利用率等）触发更强，或时间记录模式异常对应存储侧线索。</div>
+                </div>
+              </div>
+              <div class="algoBlock">
+                <div class="algoBlock__h">输出</div>
+                <div class="algoBlock__p">anomaly_layer（0/1/2）与基于辅助指标的共现解释。</div>
+              </div>
+            </div>
+
+            <div class="stepContent isHidden" id="step-repair">
+              <div class="stepContent__h">自适应修复（针对不同异常类型）</div>
+              <div class="stepContent__p">输入：anomaly_type + anomaly_layer 输出的异常点集合。</div>
+
+              <div class="divider"></div>
+              <table class="matrix">
+                <thead>
+                  <tr><th>异常类型</th><th>修复方法</th><th>目标</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>缺失</td><td>时间插值 + 前后填充</td><td>恢复连续可用</td></tr>
+                  <tr><td>尖峰</td><td>Hampel 滤波（局部中位数替换）</td><td>压制孤立离群点</td></tr>
+                  <tr><td>漂移</td><td>基线校正（滚动偏移回拉）</td><td>纠正长期偏置</td></tr>
+                  <tr><td>兜底</td><td>轻度滚动中位数平滑</td><td>降低修复噪声</td></tr>
+                </tbody>
+              </table>
+
+              <div class="algoBlock">
+                <div class="algoBlock__h">输出</div>
+                <div class="algoBlock__p">value_after + repair_detail.csv（包含修复前/后、异常标签、归因层级）。</div>
+              </div>
+            </div>
+
+            <div class="stepContent isHidden" id="step-evaluate">
+              <div class="stepContent__h">效果评估（Repair 后必须“变好”）</div>
+              <div class="stepContent__p">
+                用修复前/后与基线之间的偏差衡量可信度，并统计异常强度是否被显著抑制。
+              </div>
+
+              <div class="divider"></div>
+              <div class="algoBlock">
+                <div class="algoBlock__h">指标定义</div>
+                <div class="algoBlock__p">
+                  <div>Dev：对基线中位数的平均绝对偏差（越小越好）</div>
+                  <div>AnomZ：异常点在 Robust Z-score 下的平均 |z|（越小越好）</div>
+                </div>
+              </div>
+              <div class="algoBlock">
+                <div class="algoBlock__h">输出</div>
+                <div class="algoBlock__p">页面展示 Dev_before→Dev_after、AnomZ_before→AnomZ_after，并附带 Before/After 曲线。</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <section class="right">
+        <section class="card">
+          <div class="card__title">运行你的输入（真正的可自动处理 Agent）</div>
+          <div class="card__body">
+            <div class="formRow">
+              <label class="lab">上传文件</label>
+              <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" />
+            </div>
+            <div class="formRow">
+              <label class="lab">运行模式</label>
+              <div class="seg">
+                <button class="segBtn segBtn--active" type="button" data-mode="single" id="modeSingle">单文件质量治理</button>
+                <button class="segBtn" type="button" data-mode="batch" id="modeBatch">全量批处理</button>
+              </div>
+            </div>
+
+            <div id="batchControls" class="isHidden">
+              <div class="formRow">
+                <label class="lab">批量上传</label>
+                <input id="batchFileInput" type="file" accept=".xlsx,.xls,.csv,.zip" multiple />
+              </div>
+              <div class="formRow">
+                <label class="lab">最大文件</label>
+                <input id="batchMaxFiles" type="number" value="0" min="0" style="width:140px;" />
+                <div class="tips" style="margin:0;">0 表示不限制；支持多选文件，或直接上传包含数据的 zip。</div>
+              </div>
+              <div class="formRow">
+                <label class="lab">进度</label>
+                <div style="flex:1;">
+                  <progress id="batchProgress" value="0" max="100" style="width:100%;"></progress>
+                  <div class="tips" id="batchProgressText" style="margin-top:4px;">未开始</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="formRow">
+              <button class="runBtn" id="btnRun" type="button">运行 Agent（识别｜归因｜修复｜评估）</button>
+            </div>
+
+            <div class="logBox" id="logBox">等待你的输入…</div>
+          </div>
+        </section>
+
+        <section class="card card--result">
+          <div class="card__title">输出结果（可下载、可复查）</div>
+          <div class="card__body">
+            <div class="resultGrid">
+              <div class="stat">
+                <div class="stat__k">异常点数</div>
+                <div class="stat__v" id="outAnom">-</div>
+              </div>
+              <div class="stat">
+                <div class="stat__k">Dev（before → after）</div>
+                <div class="stat__v" id="outDev">-</div>
+              </div>
+              <div class="stat">
+                <div class="stat__k">AnomZ（before → after）</div>
+                <div class="stat__v" id="outZ">-</div>
+              </div>
+              <div class="stat">
+                <div class="stat__k">基线中位数</div>
+                <div class="stat__v" id="outBase">-</div>
+              </div>
+            </div>
+
+            <div class="subSection">
+              <div class="subSection__title">识别与归因统计（仅对异常点）</div>
+              <div class="pair">
+                <div class="pair__box">
+                  <div class="pair__h">anomaly_type_counts</div>
+                  <pre class="pre" id="outType">{}</pre>
+                </div>
+                <div class="pair__box">
+                  <div class="pair__h">anomaly_layer_counts</div>
+                  <pre class="pre" id="outLayer">{}</pre>
+                </div>
+              </div>
+            </div>
+            <div class="subSection">
+              <div class="subSection__title">定位明细（归因点 / 时间 / 空间 / 对象）</div>
+              <pre class="pre" id="outLocate">暂无定位点</pre>
+            </div>
+
+            <div class="subSection">
+              <div class="subSection__title">Before / After 曲线</div>
+              <div class="imgArea">
+                <img id="outPlot" alt="before after plot" />
+              </div>
+            </div>
+
+            <div class="subSection">
+              <div class="subSection__title">下载结果</div>
+              <div class="dlRow">
+                <a class="dlBtn" id="dlDetail" href="#" target="_blank" rel="noopener">下载 repair_detail.csv</a>
+                <a class="dlBtn" id="dlSummary" href="#" target="_blank" rel="noopener">下载 summary.json</a>
+                <a class="dlBtn" id="dlLocate" href="#" target="_blank" rel="noopener">下载 anomaly_points.csv</a>
+              </div>
+            </div>
+
+            <div class="tips">
+              说明：该 Agent 目前主要用你已有的算法实现（稳健统计识别 + 规则归因 + 自适应修复 + Dev/AnomZ 评估）。
+            </div>
+          </div>
+        </section>
+
+        <section class="card card--result">
+          <div class="card__title">批处理总览（系统级展示）</div>
+          <div class="card__body">
+            <div class="resultGrid">
+              <div class="stat"><div class="stat__k">总文件数</div><div class="stat__v" id="bTotal">-</div></div>
+              <div class="stat"><div class="stat__k">成功 / 失败</div><div class="stat__v" id="bSuccFail">-</div></div>
+              <div class="stat"><div class="stat__k">平均 Dev（before→after）</div><div class="stat__v" id="bDev">-</div></div>
+              <div class="stat"><div class="stat__k">平均 AnomZ（before→after）</div><div class="stat__v" id="bZ">-</div></div>
+            </div>
+
+            <div class="subSection">
+              <div class="subSection__title">全局图（批处理输出）</div>
+              <div class="pair">
+                <div class="pair__box">
+                  <div class="pair__h">Dev 修复前后</div>
+                  <div class="imgArea">
+                    <img id="bImgDev" alt="batch dev chart" />
+                    <div class="imgHint isHidden" id="bImgDevHint">暂无图像（当前批处理可能全部失败或尚未完成）</div>
+                  </div>
+                </div>
+                <div class="pair__box">
+                  <div class="pair__h">异常点分布</div>
+                  <div class="imgArea">
+                    <img id="bImgAnom" alt="batch anomaly chart" />
+                    <div class="imgHint isHidden" id="bImgAnomHint">暂无图像（当前批处理可能全部失败或尚未完成）</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="subSection">
+              <div class="subSection__title">Top10 高异常样本（按异常点数）</div>
+              <div id="bTopList" class="topListLite">暂无数据</div>
+            </div>
+
+            <div class="subSection">
+              <div class="subSection__title">失败样本预览（便于排错）</div>
+              <pre class="pre" id="bErrList">[]</pre>
+            </div>
+
+            <div class="subSection">
+              <div class="subSection__title">批处理结果下载</div>
+              <div class="dlRow">
+                <a class="dlBtn" id="bDlSummaryJson" href="#" target="_blank" rel="noopener">下载 batch_summary.json</a>
+                <a class="dlBtn" id="bDlSummaryCsv" href="#" target="_blank" rel="noopener">下载 batch_summary_table.csv</a>
+                <a class="dlBtn" id="bDlReportMd" href="#" target="_blank" rel="noopener">下载 项目自动报告.md</a>
+                <a class="dlBtn" id="bDlMethodMd" href="#" target="_blank" rel="noopener">下载 方法公式依据.md</a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card card--result">
+          <div class="card__title">多 Agent 协同架构展示</div>
+          <div class="card__body">
+            <div class="algoBlock">
+              <div class="algoBlock__h">Agent 矩阵（全流程）</div>
+              <div class="algoBlock__p">
+                数据接入 Agent：多源标准化接入与时间对齐。<br />
+                质量诊断 Agent：异常识别、定位与质量评估。<br />
+                根因分析 Agent：传感器/网络/存储多层归因。<br />
+                修复决策 Agent：缺失、漂移、尖峰、乱序的自适应修复。<br />
+                业务识别 Agent：供水异常分类与病害定位。<br />
+                预警研判 Agent：风险等级与影响分析建议。<br />
+                运维协同 Agent：工单生成、反馈回收与知识回写。
+              </div>
+            </div>
+            <div class="algoBlock">
+              <div class="algoBlock__h">1) Agent 在全流程中的位置与作用</div>
+              <div class="algoBlock__p">当前系统聚焦“质量诊断 + 根因分析 + 修复决策”核心环节，位于监测数据到业务识别之间，是保障下游识别精度与预警可靠性的关键中间层。</div>
+            </div>
+            <div class="algoBlock">
+              <div class="algoBlock__h">2) 输入、输出、核心能力与上下游接口</div>
+              <div class="algoBlock__p">输入：Excel/CSV 或批量目录。输出：summary、repair_detail、before/after 图、批处理全局图与汇总表；输出结构可直接被业务识别、预警研判、运维协同模块消费。</div>
+            </div>
+            <div class="algoBlock">
+              <div class="algoBlock__h">3) 方法设计（规则/模型/调度）</div>
+              <div class="algoBlock__p">识别：Robust Z + 滚动基线 + 缺失检测；归因：传感器/网络/存储规则；修复：插值/Hampel/基线校正；评估：Dev 与 AnomZ 前后对比；调度：异步任务 + 进度轮询。</div>
+            </div>
+            <div class="algoBlock">
+              <div class="algoBlock__h">4) 样例驱动的运行过程与结果展示</div>
+              <div class="algoBlock__p">支持单文件即时运行与全量批处理；页面显示实时进度、关键指标、全局图、Top 样本与失败预览，并提供结果下载，实现完整证据链展示。</div>
+            </div>
+            <div class="algoBlock">
+              <div class="algoBlock__h">5) 与其他 Agent 协同支撑闭环</div>
+              <div class="algoBlock__p">本系统输出可直接进入业务识别与预警模块；预警结果进入运维工单闭环，反馈数据可反哺诊断阈值与归因规则，实现持续优化。</div>
+            </div>
+            <div class="algoBlock">
+              <div class="algoBlock__h">6) 结构图与流程图展示</div>
+              <div class="algoBlock__p">页面左侧“识别→归因→修复→评估”为核心流程图；本模块为多 Agent 协同结构化说明，可直接用于商业汇报展示。</div>
+            </div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <div class="modal isHidden" id="topModal">
+      <div class="modal__mask" id="topModalMask"></div>
+      <div class="modal__panel">
+        <div class="modal__head">
+          <div class="modal__title" id="topModalTitle">样本详情</div>
+          <button class="modal__close" id="topModalClose" type="button">关闭</button>
+        </div>
+        <div class="modal__body">
+          <div class="imgArea">
+            <img id="topModalImg" alt="top sample plot" />
+          </div>
+          <div class="subSection">
+            <div class="subSection__title">定位明细（归因点 / 时间 / 空间 / 对象）</div>
+            <pre class="pre" id="topModalLocate">加载中…</pre>
+          </div>
+          <div class="dlRow">
+            <a class="dlBtn" id="topModalDlDetail" href="#" target="_blank" rel="noopener">下载 repair_detail.csv</a>
+            <a class="dlBtn" id="topModalDlSummary" href="#" target="_blank" rel="noopener">下载 summary.json</a>
+            <a class="dlBtn" id="topModalDlLocate" href="#" target="_blank" rel="noopener">下载 anomaly_points.csv</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
+

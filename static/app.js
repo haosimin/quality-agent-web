@@ -99,18 +99,23 @@ async function showTopSampleDetail(idx) {
   if (!row || !lastBatchRunId) return;
   const sub = row.run_subdir;
   $("topModalTitle").textContent = `#${idx + 1} ${row.file_name}（异常点 ${row.num_anomaly_points}）`;
-  $("topModalImg").src = `/runs/${lastBatchRunId}/${sub}/before_after.png?ts=${Date.now()}`;
   $("topModalDlDetail").href = `/runs/${lastBatchRunId}/${sub}/repair_detail.csv`;
   $("topModalDlSummary").href = `/runs/${lastBatchRunId}/${sub}/summary.json`;
   $("topModalDlLocate").href = `/runs/${lastBatchRunId}/${sub}/anomaly_points.csv`;
   $("topModalLocate").textContent = "定位明细加载中…";
+  $("topModalImg").removeAttribute("src");
   openTopModal();
   try {
     const r = await fetch(`/runs/${lastBatchRunId}/${sub}/summary.json?ts=${Date.now()}`);
     const s = await r.json();
     $("topModalLocate").textContent = prettyLocationPoints(s || {});
+    const modalPlot =
+      (s && s.plot_data_url) ||
+      `/runs/${lastBatchRunId}/${sub}/before_after.png?ts=${Date.now()}`;
+    $("topModalImg").src = modalPlot;
   } catch (e) {
     $("topModalLocate").textContent = "定位明细加载失败，请直接下载 anomaly_points.csv 查看。";
+    $("topModalImg").src = `/runs/${lastBatchRunId}/${sub}/before_after.png?ts=${Date.now()}`;
   }
 }
 
@@ -166,7 +171,11 @@ async function runSingle() {
     $("outType").textContent = prettyCountObj(summary.anomaly_type_counts, mapTypeLabel);
     $("outLayer").textContent = prettyCountObj(summary.anomaly_layer_counts, mapLayerLabel);
     $("outLocate").textContent = prettyLocationPoints(summary);
-    $("outPlot").src = `/runs/${runId}/before_after.png?ts=${Date.now()}`;
+    // 优先用接口内联图（云上避免二次 GET /runs/... 失败导致破图）
+    const plotSrc =
+      data.plot_data_url ||
+      `/runs/${runId}/before_after.png?ts=${Date.now()}`;
+    $("outPlot").src = plotSrc;
     $("dlDetail").href = `/runs/${runId}/repair_detail.csv`;
     $("dlSummary").href = `/runs/${runId}/summary.json`;
     $("dlLocate").href = `/runs/${runId}/anomaly_points.csv`;
@@ -332,7 +341,7 @@ function init() {
   });
   setMode("single");
 
-  setLog("等待你的输入…\n1) 选择文件\n2) 点击运行 Agent");
+  setLog("等待你的输入…\n1) 选择文件\n2) 点击运行系统");
 }
 
 document.addEventListener("DOMContentLoaded", init);

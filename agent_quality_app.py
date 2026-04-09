@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import os
@@ -88,12 +89,14 @@ def _plot_with_location_labels(
             m = idx[types[idx] == typ]
             if len(m) == 0:
                 continue
+            # 图例用英文，避免 Linux 服务器缺中文字体导致渲染异常
+            plot_lbl = {1: "Spike", 2: "Drift", 3: "Missing"}.get(typ, "?")
             plt.scatter(
                 np.array(t)[m],
                 v_after[m],
                 s=12,
                 c=cmap[typ],
-                label=_type_label(typ),
+                label=plot_lbl,
                 zorder=4,
                 alpha=0.9,
             )
@@ -180,7 +183,14 @@ def process_one_excel(file_bytes: bytes, filename: str, out_dir: Path) -> dict:
     types, layers = detect_anomalies(v, net_metrics, sto_metrics)
 
     # 4) 修复
-    v_repair = repair_series(t, v, types)
+    # 重要：如果识别阶段判定“无异常点”，则不对数据做任何改动（避免兜底平滑造成误解）
+    # 只有检测到异常时，才执行插值/Hampel/漂移校正/平滑等修复动作
+    if (types != 0).any():
+        v_repair = repair_series(t, v, types)
+        repair_applied = True
+    else:
+        v_repair = v.astype(np.float32, copy=True)
+        repair_applied = False
 
     # 5) 评估指标（与原脚本一致：基线中位数的平均绝对偏差；以及异常点的稳健z下降）
     baseline_end = max(30, int(len(v) * BASELINE_RATIO))
@@ -252,6 +262,7 @@ def process_one_excel(file_bytes: bytes, filename: str, out_dir: Path) -> dict:
         "anom_z_before": before_anom,
         "anom_z_after": after_anom,
     }
+    summary["repair_applied"] = repair_applied
 
     # 归纳统计（用于前端快速解释识别结果）
     types_ser = pd.Series(types)
@@ -274,6 +285,18 @@ def process_one_excel(file_bytes: bytes, filename: str, out_dir: Path) -> dict:
     summary["location_points_preview"] = points[:20]
     summary["location_points_total"] = len(points)
 
+    # 云上二次 GET /runs/... 可能失败；内联 base64 写入 summary 供前端与弹窗使用
+    plot_data_url = None
+    try:
+        raw_png = out_plot.read_bytes()
+        if raw_png:
+            plot_data_url = "data:image/png;base64," + base64.standard_b64encode(
+                raw_png
+            ).decode("ascii")
+    except Exception:
+        pass
+    summary["plot_data_url"] = plot_data_url
+
     (out_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -287,6 +310,7 @@ def process_one_excel(file_bytes: bytes, filename: str, out_dir: Path) -> dict:
             "location_csv": "anomaly_points.csv",
         },
         "run_id": out_dir.name,
+        "plot_data_url": plot_data_url,
     }
 
 
@@ -413,16 +437,16 @@ def _write_batch_docs(
     success_rows = [r for r in rows if r.get("status") == "ok"]
     fail_rows = [r for r in rows if r.get("status") != "ok"]
 
-    report_md = f"""# 多 Agent 协同架构（批处理自动报告）
+    report_md = f"""# 多模块协同架构（批处理自动报告）
 
 生成时间：{now}  
 数据目录：`{root}`
 
 ## 1. 项目目标与闭环
-本系统围绕“监测 -> 诊断 -> 修复 -> 识别 -> 预警 -> 运维”构建多 Agent 协同链路。  
-其中本次实现的核心是“质量治理 Agent”：识别、归因、修复、评估。
+本系统围绕“监测 -> 诊断 -> 修复 -> 识别 -> 预警 -> 运维”构建多模块协同链路。  
+其中本次实现的核心是“质量治理模块”：识别、归因、修复、评估。
 
-## 2. Agent 设计（输入/输出/方法）
+## 2. 模块设计（输入/输出/方法）
 - 输入：Excel/CSV 监测序列（time/value）+ 网络/存储辅助指标
 - 输出：`repair_detail.csv`、`summary.json`、before/after 图、批处理全局统计图
 - 核心方法：
@@ -462,9 +486,9 @@ def _write_batch_docs(
 ## 6. 失败样本预览（若有）
 {json.dumps(fail_rows[:20], ensure_ascii=False, indent=2)}
 
-## 7. 协同关系（与其他 Agent）
-- 质量治理 Agent 输出可直接作为业务识别 Agent 输入
-- 业务识别结果可进入预警 Agent 与运维协同 Agent，形成闭环
+## 7. 协同关系（与其他模块）
+- 质量治理模块输出可直接作为业务识别模块输入
+- 业务识别结果可进入预警模块与运维协同模块，形成闭环
 """
 
     ppt_md = f"""# PPT逐页文案（自动生成）
@@ -472,10 +496,10 @@ def _write_batch_docs(
 ## 第1页 背景与目标
 城市生命线地下水管网智能监测需形成识别、归因、修复、评估闭环。
 
-## 第2页 多Agent架构
+## 第2页 多模块架构
 数据接入 -> 质量诊断 -> 根因分析 -> 修复决策 -> 业务识别 -> 预警研判 -> 运维协同。
 
-## 第3页 质量治理Agent输入输出
+## 第3页 质量治理模块输入输出
 输入为监测表格；输出为异常标签、归因层级、修复序列与评估指标。
 
 ## 第4页 识别方法
@@ -899,12 +923,30 @@ def get_job(job_id):
 
 @app.get("/runs/<run_id>/<path:fname>")
 def get_run_file(run_id, fname):
-    out_dir = RUNS_ROOT / run_id
-    p = out_dir / fname
-    if not p.exists():
+    runs_root = RUNS_ROOT.resolve()
+    try:
+        safe_root = (runs_root / run_id).resolve()
+        safe_root.relative_to(runs_root)
+    except (ValueError, OSError):
         return jsonify({"error": "not found"}), 404
-    # 让浏览器直接下载/显示
-    return send_file(p)
+    try:
+        p = (safe_root / fname).resolve()
+        p.relative_to(safe_root)
+    except (ValueError, OSError):
+        return jsonify({"error": "not found"}), 404
+    if not p.is_file():
+        return jsonify({"error": "not found"}), 404
+    mt = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".gif": "image/gif",
+        ".webp": "image/webp",
+        ".csv": "text/csv; charset=utf-8",
+        ".json": "application/json; charset=utf-8",
+        ".md": "text/markdown; charset=utf-8",
+    }.get(p.suffix.lower(), "application/octet-stream")
+    return send_file(p, mimetype=mt, max_age=0)
 
 
 if __name__ == "__main__":

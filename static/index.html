@@ -3,21 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>质量治理多 Agent｜可输入自动处理</title>
+    <title>质量治理系统｜可输入自动处理</title>
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
   <body>
     <div class="bg" aria-hidden="true"></div>
 
     <header class="header">
-      <div class="header__title">质量治理 Agent（识别｜归因｜修复｜评估）</div>
+      <div class="header__title">质量治理系统（识别｜归因｜修复｜评估）</div>
       <div class="header__sub">上传你的 Excel/CSV：后端自动运行算法并回传结果</div>
     </header>
 
     <main class="layout">
       <aside class="left">
         <section class="card">
-          <div class="card__title">Agent 工作流（可互动）</div>
+          <div class="card__title">工作流（可互动）</div>
           <div class="card__body">
             <div class="steps">
               <button class="stepBtn stepBtn--active" data-step="identify">1. 识别（Identify）</button>
@@ -130,7 +130,7 @@
 
       <section class="right">
         <section class="card">
-          <div class="card__title">运行你的输入（真正的可自动处理 Agent）</div>
+          <div class="card__title">运行你的输入（真正的可自动处理系统）</div>
           <div class="card__body">
             <div class="formRow">
               <label class="lab">上传文件</label>
@@ -164,7 +164,7 @@
             </div>
 
             <div class="formRow">
-              <button class="runBtn" id="btnRun" type="button">运行 Agent（识别｜归因｜修复｜评估）</button>
+              <button class="runBtn" id="btnRun" type="button">运行系统（识别｜归因｜修复｜评估）</button>
             </div>
 
             <div class="logBox" id="logBox">等待你的输入…</div>
@@ -228,7 +228,7 @@
             </div>
 
             <div class="tips">
-              说明：该 Agent 目前主要用你已有的算法实现（稳健统计识别 + 规则归因 + 自适应修复 + Dev/AnomZ 评估）。
+              说明：该系统目前主要用你已有的算法实现（稳健统计识别 + 规则归因 + 自适应修复 + Dev/AnomZ 评估）。
             </div>
           </div>
         </section>
@@ -286,22 +286,22 @@
         </section>
 
         <section class="card card--result">
-          <div class="card__title">多 Agent 协同架构展示</div>
+          <div class="card__title">多模块协同架构展示</div>
           <div class="card__body">
             <div class="algoBlock">
-              <div class="algoBlock__h">Agent 矩阵（全流程）</div>
+              <div class="algoBlock__h">模块矩阵（全流程）</div>
               <div class="algoBlock__p">
-                数据接入 Agent：多源标准化接入与时间对齐。<br />
-                质量诊断 Agent：异常识别、定位与质量评估。<br />
-                根因分析 Agent：传感器/网络/存储多层归因。<br />
-                修复决策 Agent：缺失、漂移、尖峰、乱序的自适应修复。<br />
-                业务识别 Agent：供水异常分类与病害定位。<br />
-                预警研判 Agent：风险等级与影响分析建议。<br />
-                运维协同 Agent：工单生成、反馈回收与知识回写。
+                数据接入模块：多源标准化接入与时间对齐。<br />
+                质量诊断模块：异常识别、定位与质量评估。<br />
+                根因分析模块：传感器/网络/存储多层归因。<br />
+                修复决策模块：缺失、漂移、尖峰、乱序的自适应修复。<br />
+                业务识别模块：供水异常分类与病害定位。<br />
+                预警研判模块：风险等级与影响分析建议。<br />
+                运维协同模块：工单生成、反馈回收与知识回写。
               </div>
             </div>
             <div class="algoBlock">
-              <div class="algoBlock__h">1) Agent 在全流程中的位置与作用</div>
+              <div class="algoBlock__h">1) 系统在全流程中的位置与作用</div>
               <div class="algoBlock__p">当前系统聚焦“质量诊断 + 根因分析 + 修复决策”核心环节，位于监测数据到业务识别之间，是保障下游识别精度与预警可靠性的关键中间层。</div>
             </div>
             <div class="algoBlock">
@@ -317,12 +317,12 @@
               <div class="algoBlock__p">支持单文件即时运行与全量批处理；页面显示实时进度、关键指标、全局图、Top 样本与失败预览，并提供结果下载，实现完整证据链展示。</div>
             </div>
             <div class="algoBlock">
-              <div class="algoBlock__h">5) 与其他 Agent 协同支撑闭环</div>
+              <div class="algoBlock__h">5) 与其他模块协同支撑闭环</div>
               <div class="algoBlock__p">本系统输出可直接进入业务识别与预警模块；预警结果进入运维工单闭环，反馈数据可反哺诊断阈值与归因规则，实现持续优化。</div>
             </div>
             <div class="algoBlock">
               <div class="algoBlock__h">6) 结构图与流程图展示</div>
-              <div class="algoBlock__p">页面左侧“识别→归因→修复→评估”为核心流程图；本模块为多 Agent 协同结构化说明，可直接用于商业汇报展示。</div>
+              <div class="algoBlock__p">页面左侧“识别→归因→修复→评估”为核心流程图；本模块为多模块协同结构化说明，可直接用于商业汇报展示。</div>
             </div>
           </div>
         </section>
